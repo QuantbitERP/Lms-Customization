@@ -10,6 +10,8 @@ dynamic = ["version"]
 dependencies = [
     # "frappe~=16.0.0" # Installed and managed by bench.
     "python-pptx>=1.0.0",
+    "pymupdf>=1.24.0",
+    "pillow>=10.0.0",
 ]
 
 [build-system]
