@@ -44,6 +44,20 @@
 				pointer-events: none !important;
 				cursor: not-allowed !important;
 			}
+			.qbit-lesson-row-locked {
+				cursor: not-allowed !important;
+			}
+			.qbit-lesson-locked {
+				opacity: 0.5 !important;
+				pointer-events: none !important;
+				cursor: not-allowed !important;
+			}
+			.qbit-lock-badge {
+				display: inline-flex;
+				align-items: center;
+				flex-shrink: 0;
+				color: #9ca3af;
+			}
 		`;
 		document.head.appendChild(style);
 	}
@@ -175,7 +189,16 @@
 		return true;
 	}
 
+	function createLockSvg() {
+		const span = document.createElement("span");
+		span.className = "qbit-lock-badge";
+		span.setAttribute("data-qbit-lock-icon", "1");
+		span.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`;
+		return span;
+	}
+
 	function applySidebarVisibility(route, status) {
+		ensureStyles();
 		const gating = shouldGateRoute(status, route);
 		const links = document.querySelectorAll('a[href*="/learn/"]');
 
@@ -184,41 +207,51 @@
 			const m = href.match(/\/learn\/(\d+)-(\d+)/);
 			if (!m) return;
 			const num = `${Number(m[1])}-${Number(m[2])}`;
-			const row = link.closest("li") || link.closest(".outline-lesson") || link;
+			const row = link.closest("li") || link.closest(".outline-lesson") || link.parentElement;
 
 			if (!gating || unlockedSet.has(num)) {
-				if (row.getAttribute("data-qbit-dwell-hidden") === "1") {
-					row.style.display = "";
-					row.removeAttribute("data-qbit-dwell-hidden");
+				if (link.getAttribute("data-qbit-dwell-locked") === "1") {
+					link.removeAttribute("data-qbit-dwell-locked");
+					link.removeAttribute("aria-disabled");
+					link.removeAttribute("tabindex");
+					link.removeAttribute("title");
+					link.classList.remove("qbit-lesson-locked");
+					if (row) {
+						row.classList.remove("qbit-lesson-row-locked");
+						row.removeAttribute("title");
+					}
+					const lockIcon = link.querySelector("[data-qbit-lock-icon]");
+					if (lockIcon) lockIcon.remove();
+					const origSvg = link.querySelector("[data-qbit-hidden-circle]");
+					if (origSvg) {
+						origSvg.style.display = "";
+						origSvg.removeAttribute("data-qbit-hidden-circle");
+					}
 				}
 			} else {
-				row.style.display = "none";
-				row.setAttribute("data-qbit-dwell-hidden", "1");
-			}
-		});
+				if (link.getAttribute("data-qbit-dwell-locked") !== "1") {
+					link.setAttribute("data-qbit-dwell-locked", "1");
+					link.setAttribute("aria-disabled", "true");
+					link.setAttribute("tabindex", "-1");
+					link.setAttribute("title", "Complete the previous lesson to unlock");
+					link.classList.add("qbit-lesson-locked");
+					if (row) {
+						row.classList.add("qbit-lesson-row-locked");
+						row.setAttribute("title", "Complete the previous lesson to unlock");
+					}
 
-		// Hide chapter list items in StudentLessonSidebar when every lesson inside is hidden
-		const chapterLis = document.querySelectorAll("aside ul > li");
-		chapterLis.forEach((chLi) => {
-			const lessonLinks = chLi.querySelectorAll('a[href*="/learn/"]');
-			if (!lessonLinks.length) return;
-			if (!gating) {
-				if (chLi.getAttribute("data-qbit-dwell-ch-hidden") === "1") {
-					chLi.style.display = "";
-					chLi.removeAttribute("data-qbit-dwell-ch-hidden");
+					// Replace trailing status circle SVG in StudentLessonSidebar with a lock icon
+					const svgs = link.querySelectorAll(":scope > svg");
+					if (svgs.length >= 2) {
+						const trailingSvg = svgs[svgs.length - 1];
+						trailingSvg.style.display = "none";
+						trailingSvg.setAttribute("data-qbit-hidden-circle", "1");
+					}
+					if (!link.querySelector("[data-qbit-lock-icon]")) {
+						const flexContainer = link.querySelector(".flex.items-center") || link;
+						flexContainer.appendChild(createLockSvg());
+					}
 				}
-				return;
-			}
-			const anyVisible = Array.from(lessonLinks).some((a) => {
-				const m = (a.getAttribute("href") || "").match(/\/learn\/(\d+)-(\d+)/);
-				return m && unlockedSet.has(`${Number(m[1])}-${Number(m[2])}`);
-			});
-			if (!anyVisible) {
-				chLi.style.display = "none";
-				chLi.setAttribute("data-qbit-dwell-ch-hidden", "1");
-			} else if (chLi.getAttribute("data-qbit-dwell-ch-hidden") === "1") {
-				chLi.style.display = "";
-				chLi.removeAttribute("data-qbit-dwell-ch-hidden");
 			}
 		});
 	}
@@ -474,6 +507,17 @@
 
 	function init() {
 		hookHistory();
+		document.addEventListener(
+			"click",
+			(e) => {
+				const lockedLink = e.target && e.target.closest && e.target.closest('[data-qbit-dwell-locked="1"]');
+				if (lockedLink) {
+					e.preventDefault();
+					e.stopPropagation();
+				}
+			},
+			true
+		);
 		const observer = new MutationObserver(() => {
 			const route = parseRoute();
 			if (route && activeState) {
