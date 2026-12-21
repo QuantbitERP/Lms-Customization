@@ -11,7 +11,6 @@ import tempfile
 from collections import Counter
 from pathlib import Path
 
-import fitz
 import frappe
 from frappe import _
 from lms.lms.utils import can_modify_course
@@ -403,6 +402,13 @@ def _import_via_libreoffice(
 		pdf_candidates = list(Path(tmpdir).glob("*.pdf"))
 		if not pdf_candidates:
 			frappe.throw(_("Presentation conversion produced no PDF output."))
+
+		try:
+			import fitz
+		except ImportError:
+			frappe.throw(
+				_("PyMuPDF (fitz) is required to render LibreOffice PDF slides. Please install pymupdf.")
+			)
 
 		pdf_doc = fitz.open(str(pdf_candidates[0]))
 		try:
