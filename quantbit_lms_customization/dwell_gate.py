@@ -94,12 +94,19 @@ def get_dwell_status_payload(
 		except (TypeError, ValueError):
 			current = None
 
+	total_lessons = len(ordered)
+	completed_count = sum(1 for item in ordered if item["is_complete"])
+	progress_percent = min(100, round((completed_count / total_lessons) * 100)) if total_lessons else 0
+
 	return {
 		"course": course,
 		"lesson_dwell_time": dwell_time,
 		"gating_enabled": dwell_time > 0,
 		"is_instructor": is_instructor,
 		"is_enrolled": is_enrolled,
+		"total_lessons": total_lessons,
+		"completed_count": completed_count,
+		"progress_percent": progress_percent,
 		"ordered_lessons": ordered,
 		"current_lesson": current,
 	}
