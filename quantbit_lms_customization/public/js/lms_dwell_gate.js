@@ -197,9 +197,65 @@
 		return span;
 	}
 
+	function createCheckSvg() {
+		const span = document.createElement("span");
+		span.className = "qbit-check-badge";
+		span.setAttribute("data-qbit-check-icon", "1");
+		span.style.display = "inline-flex";
+		span.style.alignItems = "center";
+		span.style.flexShrink = "0";
+		span.style.color = "#15803d";
+		span.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>`;
+		return span;
+	}
+
+	function getCompletedLessonSet(status, route) {
+		const set = new Set();
+		const ordered = (status && status.ordered_lessons) || [];
+		if (status && status.is_instructor && route && route.isStudentView) {
+			const previewDone = getPreviewCompleted(route.course);
+			ordered.forEach((item) => {
+				if (previewDone.has(item.number)) set.add(item.number);
+			});
+			return set;
+		}
+		ordered.forEach((item) => {
+			if (item.is_complete) set.add(item.number);
+		});
+		return set;
+	}
+
+	function updateSidebarProgressUi(route, status) {
+		if (!status || !shouldGateRoute(status, route)) return;
+		const ordered = status.ordered_lessons || [];
+		const total = ordered.length;
+		if (!total) return;
+
+		const completedSet = getCompletedLessonSet(status, route);
+		const pct = Math.min(100, Math.round((completedSet.size / total) * 100));
+
+		const spans = document.querySelectorAll("aside span, .bottom-sheet span");
+		spans.forEach((sp) => {
+			const txt = (sp.textContent || "").trim();
+			if (/^Completed\s+\d+(?:\.\d+)?%$/.test(txt)) {
+				const targetText = `Completed ${pct}%`;
+				if (txt !== targetText) {
+					sp.textContent = targetText;
+				}
+				const headerRow = sp.parentElement;
+				const barWrap = headerRow ? headerRow.nextElementSibling : null;
+				const barFill = barWrap ? barWrap.firstElementChild : null;
+				if (barFill && barFill.style) {
+					barFill.style.width = `${pct}%`;
+				}
+			}
+		});
+	}
+
 	function applySidebarVisibility(route, status) {
 		ensureStyles();
 		const gating = shouldGateRoute(status, route);
+		const completedSet = getCompletedLessonSet(status, route);
 		const links = document.querySelectorAll('a[href*="/learn/"]');
 
 		links.forEach((link) => {
@@ -208,8 +264,10 @@
 			if (!m) return;
 			const num = `${Number(m[1])}-${Number(m[2])}`;
 			const row = link.closest("li") || link.closest(".outline-lesson") || link.parentElement;
+			const isUnlocked = !gating || unlockedSet.has(num);
+			const isCompleted = gating && completedSet.has(num);
 
-			if (!gating || unlockedSet.has(num)) {
+			if (isUnlocked) {
 				if (link.getAttribute("data-qbit-dwell-locked") === "1") {
 					link.removeAttribute("data-qbit-dwell-locked");
 					link.removeAttribute("aria-disabled");
@@ -228,7 +286,28 @@
 						origSvg.removeAttribute("data-qbit-hidden-circle");
 					}
 				}
+
+				if (isCompleted) {
+					const svgs = link.querySelectorAll(":scope > svg");
+					if (svgs.length >= 2) {
+						const trailingSvg = svgs[svgs.length - 1];
+						if (!trailingSvg.getAttribute("data-qbit-hidden-circle")) {
+							trailingSvg.style.display = "none";
+							trailingSvg.setAttribute("data-qbit-hidden-circle", "1");
+						}
+					}
+					if (!link.querySelector("[data-qbit-check-icon]")) {
+						const flexContainer = link.querySelector(".flex.items-center") || link;
+						flexContainer.appendChild(createCheckSvg());
+					}
+				} else {
+					const checkIcon = link.querySelector("[data-qbit-check-icon]");
+					if (checkIcon) checkIcon.remove();
+				}
 			} else {
+				const checkIcon = link.querySelector("[data-qbit-check-icon]");
+				if (checkIcon) checkIcon.remove();
+
 				if (link.getAttribute("data-qbit-dwell-locked") !== "1") {
 					link.setAttribute("data-qbit-dwell-locked", "1");
 					link.setAttribute("aria-disabled", "true");
@@ -254,6 +333,8 @@
 				}
 			}
 		});
+
+		updateSidebarProgressUi(route, status);
 	}
 
 	function setNextButtonsLocked(locked, remainingSeconds) {
@@ -355,18 +436,24 @@
 		}
 
 		const nextNum = findNextLessonNumber(status, route.lessonNumber);
-		if (!nextNum) {
-			setNextButtonsLocked(false, 0);
-			removeBanner();
-			return;
-		}
+		const isLastLesson = !nextNum;
 
 		if (isCurrentLessonDone(status, route)) {
-			unlockedSet.add(nextNum);
+			if (nextNum) unlockedSet.add(nextNum);
 			applySidebarVisibility(route, status);
 			setNextButtonsLocked(false, 0);
+			const completedPct = Math.min(
+				100,
+				Math.round(
+					(getCompletedLessonSet(status, route).size /
+						Math.max(1, (status.ordered_lessons || []).length)) *
+						100
+				)
+			);
 			renderBanner(
-				`<span>✓ Lesson completed — next lesson is unlocked.</span>`,
+				isLastLesson
+					? `<span>✓ Final lesson completed — Course progress: <strong>${completedPct}%</strong></span>`
+					: `<span>✓ Lesson completed — next lesson is unlocked (${completedPct}% completed).</span>`,
 				"qbit-dwell-ready"
 			);
 			return;
@@ -374,9 +461,9 @@
 
 		// Enrolled check for real students (not preview)
 		if (!status.is_instructor && !status.is_enrolled) {
-			setNextButtonsLocked(true, status.lesson_dwell_time);
+			setNextButtonsLocked(!isLastLesson, status.lesson_dwell_time);
 			renderBanner(
-				`<span>Enroll in this course to unlock the next lesson after ${formatSeconds(
+				`<span>Enroll in this course to track progress after ${formatSeconds(
 					status.lesson_dwell_time
 				)}.</span>`,
 				"qbit-dwell-warn"
@@ -386,11 +473,12 @@
 
 		let remaining = status.lesson_dwell_time;
 		const tickUi = () => {
-			setNextButtonsLocked(true, remaining);
+			setNextButtonsLocked(!isLastLesson, remaining);
+			const waitText = isLastLesson
+				? `course completes in <strong>${formatSeconds(remaining)}</strong>`
+				: `next lesson unlocks in <strong>${formatSeconds(remaining)}</strong>`;
 			renderBanner(
-				`<span>⏱ Please stay on this lesson — next lesson unlocks in <strong>${formatSeconds(
-					remaining
-				)}</strong></span><span>Dwell time: ${status.lesson_dwell_time}s</span>`,
+				`<span>⏱ Please stay on this lesson — ${waitText}</span><span>Dwell time: ${status.lesson_dwell_time}s</span>`,
 				""
 			);
 		};
@@ -412,11 +500,21 @@
 
 			if (status.is_instructor && route.isStudentView) {
 				markPreviewCompleted(route.course, route.lessonNumber);
-				unlockedSet.add(nextNum);
+				if (nextNum) unlockedSet.add(nextNum);
 				applySidebarVisibility(route, status);
 				setNextButtonsLocked(false, 0);
+				const completedPct = Math.min(
+					100,
+					Math.round(
+						(getCompletedLessonSet(status, route).size /
+							Math.max(1, (status.ordered_lessons || []).length)) *
+							100
+					)
+				);
 				renderBanner(
-					`<span>✓ Dwell time complete — next lesson is now unlocked!</span>`,
+					isLastLesson
+						? `<span>✓ Dwell time complete — Course <strong>${completedPct}%</strong> completed!</span>`
+						: `<span>✓ Dwell time complete — next lesson is now unlocked (${completedPct}% completed)!</span>`,
 					"qbit-dwell-ready"
 				);
 				return;
@@ -432,13 +530,15 @@
 				applySidebarVisibility(route, fresh);
 				setNextButtonsLocked(false, 0);
 				renderBanner(
-					`<span>✓ Lesson completed — next lesson is now unlocked!</span>`,
+					isLastLesson
+						? `<span>✓ Final lesson completed — Course <strong>${fresh.progress_percent}%</strong> completed!</span>`
+						: `<span>✓ Lesson completed — next lesson is now unlocked (${fresh.progress_percent}% completed)!</span>`,
 					"qbit-dwell-ready"
 				);
 			} else {
-				setNextButtonsLocked(true, 0);
+				setNextButtonsLocked(!isLastLesson, 0);
 				renderBanner(
-					`<span>⏱ Dwell time complete — complete any required quiz or assignment in this lesson to unlock the next lesson.</span>`,
+					`<span>⏱ Dwell time complete — complete any required quiz or assignment in this lesson to mark it complete.</span>`,
 					"qbit-dwell-warn"
 				);
 			}
