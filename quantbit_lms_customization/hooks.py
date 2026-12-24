@@ -117,7 +117,7 @@ doctype_js = {
 # ------------------
 # To hook into the build process
 
-# after_build = "quantbit_lms_customization.build.after_build"
+after_migrate = ["quantbit_lms_customization.progress_fix.sync_all_courses_progress"]
 
 # Desk Notifications
 # ------------------
@@ -141,13 +141,25 @@ doctype_js = {
 # ---------------
 # Hook on document methods and events
 
-# doc_events = {
-# 	"*": {
-# 		"on_update": "method",
-# 		"on_cancel": "method",
-# 		"on_trash": "method"
-# 	}
-# }
+doc_events = {
+	"LMS Course Progress": {
+		"after_insert": "quantbit_lms_customization.progress_fix.on_course_progress_change",
+		"on_update": "quantbit_lms_customization.progress_fix.on_course_progress_change",
+		"after_delete": "quantbit_lms_customization.progress_fix.on_course_progress_change",
+	},
+	"Course Lesson": {
+		"after_insert": "quantbit_lms_customization.progress_fix.on_course_structure_change",
+		"after_delete": "quantbit_lms_customization.progress_fix.on_course_structure_change",
+	},
+	"Course Chapter": {
+		"on_update": "quantbit_lms_customization.progress_fix.on_course_structure_change",
+		"after_delete": "quantbit_lms_customization.progress_fix.on_course_structure_change",
+	},
+	"LMS Enrollment": {
+		"after_insert": "quantbit_lms_customization.progress_fix.on_enrollment_change",
+		"after_delete": "quantbit_lms_customization.progress_fix.on_enrollment_change",
+	},
+}
 
 # Scheduled Tasks
 # ---------------
@@ -188,6 +200,9 @@ doctype_js = {
 #
 override_whitelisted_methods = {
 	"lms.lms.utils.get_lesson": "quantbit_lms_customization.dwell_gate.get_lesson_with_dwell_gate",
+	"lms.lms.utils.get_course_details": "quantbit_lms_customization.progress_fix.get_course_details_fixed",
+	"lms.lms.api.get_course_progress_distribution": "quantbit_lms_customization.progress_fix.get_course_progress_distribution_fixed",
+	"lms.lms.api.get_lesson_completion_stats": "quantbit_lms_customization.progress_fix.get_lesson_completion_stats_fixed",
 }
 #
 # each overriding function accepts a `data` argument;
