@@ -567,6 +567,10 @@ def import_presentation(
 			start_idx=start_idx,
 		)
 
+	from quantbit_lms_customization.progress_fix import refresh_course_counts
+
+	refresh_course_counts(resolved_course)
+
 	return {
 		"course": resolved_course,
 		"chapter": resolved_chapter,

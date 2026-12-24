@@ -337,24 +337,38 @@
 		updateSidebarProgressUi(route, status);
 	}
 
+	function isLessonNavNextButton(btn) {
+		if (!btn) return false;
+		// Never lock buttons inside lesson content blocks (e.g., Quiz question "Next" button)
+		if (btn.closest("#editor, .ProseMirror, .codex-editor, #instructor-content")) {
+			return false;
+		}
+		const aria = (btn.getAttribute("aria-label") || "").trim();
+		if (aria === "Next lesson") return true;
+
+		const text = (btn.textContent || "").trim();
+		if (text !== "Next") return false;
+
+		const headerContainer = btn.closest("div.flex");
+		if (!headerContainer || !headerContainer.parentElement) return false;
+		return Boolean(headerContainer.parentElement.querySelector("h1"));
+	}
+
 	function setNextButtonsLocked(locked, remainingSeconds) {
 		const buttons = document.querySelectorAll("button");
 		buttons.forEach((btn) => {
-			const text = (btn.textContent || "").trim();
-			const aria = (btn.getAttribute("aria-label") || "").trim();
-			if (text === "Next" || aria === "Next lesson") {
-				if (locked) {
-					btn.classList.add("qbit-next-locked");
-					btn.setAttribute("disabled", "disabled");
-					btn.setAttribute(
-						"title",
-						`Next lesson unlocks after ${formatSeconds(remainingSeconds)}`
-					);
-				} else {
-					btn.classList.remove("qbit-next-locked");
-					btn.removeAttribute("disabled");
-					btn.removeAttribute("title");
-				}
+			if (!isLessonNavNextButton(btn)) return;
+			if (locked) {
+				btn.classList.add("qbit-next-locked");
+				btn.setAttribute("disabled", "disabled");
+				btn.setAttribute(
+					"title",
+					`Next lesson unlocks after ${formatSeconds(remainingSeconds)}`
+				);
+			} else {
+				btn.classList.remove("qbit-next-locked");
+				btn.removeAttribute("disabled");
+				btn.removeAttribute("title");
 			}
 		});
 	}
